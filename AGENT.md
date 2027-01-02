@@ -1,23 +1,48 @@
-# julita3366
+# julita3366 — BTC Funding Monitor
 
 ## What it does
-My agent monitors the BTC perpetual funding rate on Hyperliquid in real time. It reads the current funding rate and compares it to a configurable threshold (e.
+
+The agent checks the latest recorded BTC perpetual funding
+rate on Hyperliquid and returns a timestamped funding alert.
+
+Clients receive the signed funding rate, its percentage,
+the configured threshold and an extreme-funding verdict.
+
+Supported request: BTC funding.
+
+Agent ID: 457
+Network: Sepolia
+Price: 0.02 tUSDC per job.
 
 ## Method
-g. , absolute value > 0. 05%). If the rate exceeds the threshold, the agent classifies the situation as "extreme" and generates a warning message. The analysis steps are: 1) fetch the latest BTC funding rate via Hyperliquid's public API; 2) calculate the absolute deviation from zero; 3) check against the user‑defined extreme threshold; 4) if extreme, format a concise alert with the current rate, timestamp, and a brief risk note; otherwise, return a quiet "no extreme funding" status. The client receives either the alert or the quiet status as plain text. Price: $0. 02 per alert, billed per request.
 
-- data.ts: DATA · where your agent's information comes from.
-- test.ts: TEST · runs your method on a real example, without Elyra.
-- agent.ts: julita3366 · an agent for the Elyra Agent Market.
-- method.ts: METHOD · the heart of your agent: what it does with the data.
-- report.ts: REPORT · what the client receives.
+- Retrieve recent BTC funding history.
+- Validate asset, timestamp and numeric values.
+- Sort observations by timestamp.
+- Reject stale or conflicting observations.
+- Compare absolute funding against the configured threshold.
+- Render a structured Markdown report.
+
+The default threshold is 0.05%.
 
 ## Data
-Real public sources read by data.ts: Hyperliquid, Coingecko. No invented numbers: every figure comes from the source at the time of the run.
 
-## What I changed from the starter
-The first version was built in the Elyra Builder Studio from my own description.
-- data.ts: Add one more real public data source that makes the analysis stronger, with error handling.
+Source: Hyperliquid public fundingHistory API.
+
+https://api.hyperliquid.xyz/info
+
+## What I changed
+
+- Added funding data validation and freshness checks.
+- Corrected unsupported asset handling.
+- Removed the unnecessary CoinGecko dependency.
+- Added deterministic automated tests.
+- Added ownership verification for the existing agent.
 
 ## Limits
-It works only on public data and gives no financial advice. Next: improve it from its first client jobs.
+
+Only BTC funding checks are supported.
+The agent does not predict prices or execute trades.
+Observations older than two hours are rejected.
+API availability may affect delivery.
+Local tests do not establish live job reliability.
