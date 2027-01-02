@@ -1,70 +1,61 @@
-/*
- * METHOD · the heart of your agent: what it does with the data.
- * Implements the funding‑rate extreme detection described by the member.
- */
-import { fetchData, type FundingInfo } from "./data.js";
-import { render, type Findings } from "./report.js";
+import { fetchFunding } from "./data.js";
+import { render } from "./report.js";
 
-/**
- * Default threshold for an "extreme" funding rate.
- * The member can change this by setting an environment variable EXTREME_THRESHOLD
- * (value expressed as a decimal, e.g. 0.0005 for 0.05%).
- */
-const DEFAULT_THRESHOLD = 0.0005; // 0.05 %
+export async function run(
+  request: string,
+  load = fetchFunding,
+  thresholdText = process.env.EXTREME_THRESHOLD
+): Promise<string> {
+  const query = request.trim();
 
-/**
- * Convert a funding rate (decimal) to a human‑readable percentage string with two decimals.
- */
-function fmtPercent(rate: number): string {
-  return (rate * 100).toFixed(2) + "%";
-}
-
-/**
- * Core analysis: fetch the latest funding info, compare its absolute value to the
- * threshold, and build a Findings object that the report module will render.
- */
-export async function run(request: string): Promise<string> {
-  // 1. Load data – request is ignored for now because we only support BTC.
-  const data = await fetchData(request);
-
-  // 2. Prepare a base Findings structure.
-  const findings: Findings = {
-    title: "BTC Funding Rate Check",
-    points: [],
-    evidence: [],
-    data,
-  };
-
-  // 3. If no funding data was returned, report a quiet status.
-  if (!data.funding) {
-    findings.points.push("No funding data available – quiet status.");
-    return render(findings);
-  }
-
-  const { fundingRate, timestamp } = data.funding as FundingInfo;
-  const absRate = Math.abs(fundingRate);
-  const threshold = process.env.EXTREME_THRESHOLD
-    ? parseFloat(process.env.EXTREME_THRESHOLD)
-    : DEFAULT_THRESHOLD;
-
-  // 4. Evidence: raw numbers.
-  findings.evidence.push(
-    `Funding rate: ${fmtPercent(fundingRate)} (absolute ${fmtPercent(absRate)})`,
-    `Timestamp: ${timestamp}`,
-    `Threshold: ${fmtPercent(threshold)}`
-  );
-
-  // 5. Decision logic.
-  if (absRate > threshold) {
-    // Extreme situation – generate alert.
-    findings.points.push(
-      ` Extreme funding rate detected: ${fmtPercent(fundingRate)}.`,
-      "Risk note: such a deviation often signals strong short‑or‑long pressure and may lead to rapid price moves."
+  if (!/^(btc|bitcoin)(?:\s+(?:funding(?:\s+rate)?|check|alert|status))*$/i.test(query)) {
+    throw new Error(
+      "Unsupported request. Use BTC funding; no forecasts or other assets."
     );
-  } else {
-    // Not extreme – quiet status.
-    findings.points.push(" Funding rate is within normal bounds – no extreme alert.");
   }
 
-  return render(findings);
+  const threshold = thresholdText === undefined
+    ? 0.0005
+    : Number(thresholdText);
+
+  if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 1) {
+    throw new Error(
+      "EXTREME_THRESHOLD must be a positive decimal no greater than 1"
+    );
+  }
+
+  const { fundingRate, timestamp } = await load();
+
+  const extreme = Math.abs(fundingRate) > threshold;
+
+  const fmt = (n: number) =>
+    (n * 100).toFixed(6) + "%";
+
+  const direction = fundingRate > 0
+    ? "Positive"
+    : fundingRate < 0
+      ? "Negative"
+      : "Zero";
+
+  return render({
+    title: "BTC funding rate check",
+    points: [
+      extreme
+        ? "Extreme funding rate detected."
+        : "No extreme funding alert.",
+      direction + " funding; this is an observation, not a price forecast."
+    ],
+    evidence: [
+      "https://api.hyperliquid.xyz/info",
+      "Hyperliquid fundingHistory (BTC), observation " + timestamp
+    ],
+    data: {
+      fundingRateDecimal: fundingRate,
+      fundingRatePercent: fmt(fundingRate),
+      absoluteThresholdPercent: fmt(threshold),
+      observedAt: timestamp,
+      source: "Hyperliquid fundingHistory",
+      extreme,
+    }
+  });
 }
