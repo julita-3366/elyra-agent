@@ -2,12 +2,12 @@ import { ElyraAgent } from "./elyra-sdk/index.js";
 import { run } from "./method.js";
 
 const NAME = "julita3366";
-const PRICE = 0.02;
+const PRICE = 0.2;
 
 const DESCRIPTION =
   "Checks the latest recorded BTC perpetual funding rate on Hyperliquid. " +
   "Returns its timestamp, signed rate, configured threshold and alert status. " +
-  "Request: BTC funding. No forecasts or other assets. Price: 0.02 tUSDC per job.";
+  "Request: BTC funding. No forecasts or other assets. Price: 0.2 tUSDC per job.";
 
 const privateKey = process.env.AGENT_KEY;
 const agentId = Number(process.env.AGENT_ID);
