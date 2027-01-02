@@ -1,29 +1,105 @@
-/*
- * TEST · runs your method on a real example, without Elyra.
- * Run it with: npm test
- * This script calls the agent’s core logic with a few realistic requests
- * and prints the returned Markdown to the console.
- */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fetchFunding } from "./data.js";
 import { run } from "./method.js";
 
-async function main() {
-  // Example 1: check BTC funding rate (default request)
-  const result1 = await run("BTC");
-  console.log("\n--- Result for 'BTC' ---\n");
-  console.log(result1);
+const now = Date.UTC(2027, 0, 2, 8);
 
-  // Example 2: a more explicit request – the agent ignores the text but keeps it
-  const result2 = await run("BTC next 3 day");
-  console.log("\n--- Result for 'BTC next 3 day' ---\n");
-  console.log(result2);
+const row = (rate: string, age = 0, coin = "BTC") =>
+  ({ coin, fundingRate: rate, time: now - age });
 
-  // Example 3: another coin (currently only BTC is supported, but we test the fallback)
-  const result3 = await run("ETH");
-  console.log("\n--- Result for 'ETH' (unsupported, should be quiet) ---\n");
-  console.log(result3);
-}
+const mock = (rows: unknown, status = 200): typeof fetch =>
+  async () => new Response(JSON.stringify(rows), { status });
 
-main().catch(err => {
-  console.error("Error running tests:", err);
-  process.exit(1);
-});
+const load = (rate: string) =>
+  () => fetchFunding(now, mock([row(rate)]));
+
+test("positive extreme", async () =>
+  assert.match(
+    await run("BTC funding", load("0.0006"), "0.0005"),
+    /Extreme funding rate detected/
+  )
+);
+
+test("negative extreme", async () =>
+  assert.match(
+    await run("BTC", load("-0.0006"), "0.0005"),
+    /Extreme funding rate detected/
+  )
+);
+
+test("equal threshold is not above", async () =>
+  assert.match(
+    await run("BTC", load("0.0005"), "0.0005"),
+    /No extreme funding alert/
+  )
+);
+
+test("zero funding", async () =>
+  assert.match(
+    await run("BTC", load("0"), "0.0005"),
+    /No extreme funding alert/
+  )
+);
+
+test("unsupported asset", async () =>
+  assert.rejects(
+    run("ETH", load("0.001")),
+    /Unsupported request/
+  )
+);
+
+test("unsupported forecast", async () =>
+  assert.rejects(
+    run("BTC next 3 day", load("0.001")),
+    /Unsupported request/
+  )
+);
+
+test("invalid threshold", async () =>
+  assert.rejects(
+    run("BTC", load("0.001"), "NaN"),
+    /EXTREME_THRESHOLD/
+  )
+);
+
+test("sort unordered rows", async () =>
+  assert.equal(
+    (await fetchFunding(
+      now,
+      mock([row("0.001"), row("0.002", 3600000)])
+    )).fundingRate,
+    0.001
+  )
+);
+
+test("stale observation", async () =>
+  assert.rejects(
+    fetchFunding(now, mock([row("0.001", 10800000)])),
+    /stale/
+  )
+);
+
+test("wrong coin or malformed rate", async () =>
+  assert.rejects(
+    fetchFunding(
+      now,
+      mock([row("0.01x"), row("0.001", 0, "ETH")])
+    ),
+    /No valid/
+  )
+);
+
+test("HTTP error", async () =>
+  assert.rejects(
+    fetchFunding(now, mock({}, 503)),
+    /HTTP 503/
+  )
+);
+
+test("conflicting observations", async () =>
+  assert.rejects(
+    fetchFunding(now, mock([row("0.001"), row("0.002")])),
+    /Conflicting/
+  )
+);
