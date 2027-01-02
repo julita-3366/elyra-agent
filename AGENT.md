@@ -12,7 +12,7 @@ Supported request: BTC funding.
 
 Agent ID: 457
 Network: Sepolia
-Price: 0.02 tUSDC per job.
+Price: 0.2 tUSDC per job.
 
 ## Method
 
